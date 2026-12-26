@@ -1189,6 +1189,10 @@ BOOST_AUTO_TEST_CASE(randomx_run_tests)
     runTest("Preserve rounding mode", RANDOMX_FREQ_CFROUND > 0, []() {
         rx_set_rounding_mode(RoundToNearest);
         char hash[RANDOMX_HASH_SIZE];
+        // Compute a hash while starting in RoundToNearest. Without this call the assert below
+        // read an uninitialised buffer (the hash computation had been dropped from this ported
+        // test). Same key/input and expected value as the "Hash batch test" above.
+        calcStringHash("test key 000", "Lorem ipsum dolor sit amet", &hash);
         assert(equalsHex(hash, "300a0adb47603dedb42228ccb2b211104f4da45af709cd7547cd049e9489c969"));
         assert(rx_get_rounding_mode() == RoundToNearest);
     });
