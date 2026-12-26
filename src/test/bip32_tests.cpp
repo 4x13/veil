@@ -131,11 +131,15 @@ static void RunTest(const TestVector &test) {
 
         CDataStream ssPub(SER_DISK, CLIENT_VERSION);
         ssPub << pubkeyNew;
+        // CExtPubKey: nDepth(1) + fingerprint(4) + nChild(4) + chaincode(32) + pubkey(1 len + 33) = 75.
         BOOST_CHECK(ssPub.size() == 75);
 
         CDataStream ssPriv(SER_DISK, CLIENT_VERSION);
         ssPriv << keyNew;
-        BOOST_CHECK(ssPriv.size() == 75);
+        // Veil's CExtKey uses its own serialization (see src/veil/ringct/extkey.h), not Bitcoin's
+        // 74-byte Encode() with a compact-size prefix. It writes nDepth(1) + fingerprint(4) +
+        // nChild(4) + chaincode(32) + a 1-byte key-validity flag + the raw 32-byte key = 74 bytes.
+        BOOST_CHECK(ssPriv.size() == 74);
 
         CExtPubKey pubCheck;
         CExtKey privCheck;

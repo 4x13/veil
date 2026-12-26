@@ -12,6 +12,8 @@
 #include <veil/budget.h>
 #include <script/standard.h>
 #include <key_io.h>
+#include <hash.h>
+#include <primitives/block.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -23,22 +25,49 @@ struct RegtestingSetup : public TestingSetup {
 
 BOOST_FIXTURE_TEST_SUITE(blockencodings_tests, RegtestingSetup)
 
+// Allocate a standard output; vpout holds CTxOutBaseRef (shared_ptr<CTxOutBase>), so resize()
+// leaves null pointers that must be filled before any member is set.
+static CTxOutBaseRef MakeStandardOutput(CAmount nValue, const CScript& scriptPubKey = CScript())
+{
+    auto out = MAKE_OUTPUT<CTxOutStandard>();
+    out->SetValue(nValue);
+    if (!scriptPubKey.empty())
+        out->SetScriptPubKey(scriptPubKey);
+    return out;
+}
+
+// Finalise a block's header into Veil's post-PoW-update ("new") format and recompute the body
+// commitments the header carries. Compact blocks (CBlockHeaderAndShortTxIDs) transmit only the
+// header, and only the new format keeps hashMerkleRoot / hashWitnessMerkleRoot / hashAccumulators
+// in the header, so the merkle root survives a compact-block round trip and FillBlock's CheckBlock
+// passes. The legacy format (nTime < nPowTimeStampActive) keeps the merkle root in the block body,
+// which a compact block does not carry, so a legacy test block could never be reconstructed.
+static void FinalizeNewFormatBlock(CBlock& block)
+{
+    block.nTime = 1700000000; // comfortably past every network's nPowTimeStampActive
+    block.nVersion = (NEW_POW_BLOCK_VERSION << BITS_TO_BLOCK_VERSION) | CBlockHeader::SHA256D_BLOCK;
+    bool mutated;
+    block.hashMerkleRoot = BlockMerkleRoot(block, &mutated);
+    assert(!mutated);
+    block.hashWitnessMerkleRoot = BlockWitnessMerkleRoot(block, &mutated);
+    block.hashAccumulators = SerializeHash(block.mapAccumulatorHashes);
+    // Header checks are bypassed on regtest, so no proof-of-work grind is needed.
+}
+
 static CBlock BuildBlockTestCase() {
     CBlock block;
     CMutableTransaction tx;
     tx.vin.resize(1);
     tx.vin[0].scriptSig.resize(10);
-    tx.vpout.resize(2);
-    tx.vpout[0]->SetValue(42);
     std::string strBudgetAddress = veil::Budget().GetBudgetAddress(0); // KeyID for now
     CTxDestination dest = DecodeDestination(strBudgetAddress);
     auto budgetScript = GetScriptForDestination(dest);
-    tx.vpout[1]->SetScriptPubKey(budgetScript);
-    tx.vpout[1]->SetValue(50*COIN);
+    tx.vpout.resize(2);
+    tx.vpout[0] = MakeStandardOutput(42);
+    tx.vpout[1] = MakeStandardOutput(50*COIN, budgetScript);
 
     block.vtx.resize(3);
     block.vtx[0] = MakeTransactionRef(tx);
-    block.nVersion = 42;
     block.hashPrevBlock = InsecureRand256();
     block.nBits = 0x207fffff;
 
@@ -53,10 +82,7 @@ static CBlock BuildBlockTestCase() {
     }
     block.vtx[2] = MakeTransactionRef(tx);
 
-    bool mutated;
-    block.hashMerkleRoot = BlockMerkleRoot(block, &mutated);
-    assert(!mutated);
-    while (!CheckProofOfWork(block.GetX16RTPoWHash(), block.nBits, Params().GetConsensus())) ++block.nNonce;
+    FinalizeNewFormatBlock(block);
     return block;
 }
 
@@ -291,25 +317,21 @@ BOOST_AUTO_TEST_CASE(EmptyBlockRoundTripTest)
     CMutableTransaction coinbase;
     coinbase.vin.resize(1);
     coinbase.vin[0].scriptSig.resize(10);
-    coinbase.vpout.resize(2);
-    coinbase.vpout[0]->SetValue(42);
     std::string strBudgetAddress = veil::Budget().GetBudgetAddress(0); // KeyID for now
     CTxDestination dest = DecodeDestination(strBudgetAddress);
     auto budgetScript = GetScriptForDestination(dest);
-    coinbase.vpout[1]->SetScriptPubKey(budgetScript);
-    coinbase.vpout[1]->SetValue(50*COIN);
+    coinbase.vpout.resize(2);
+    coinbase.vpout[0] = MakeStandardOutput(42);
+    coinbase.vpout[1] = MakeStandardOutput(50*COIN, budgetScript);
 
     CBlock block;
     block.vtx.resize(1);
     block.vtx[0] = MakeTransactionRef(std::move(coinbase));
-    block.nVersion = 42;
     block.hashPrevBlock = InsecureRand256();
     block.nBits = 0x207fffff;
 
     bool mutated;
-    block.hashMerkleRoot = BlockMerkleRoot(block, &mutated);
-    assert(!mutated);
-    while (!CheckProofOfWork(block.GetX16RTPoWHash(), block.nBits, Params().GetConsensus())) ++block.nNonce;
+    FinalizeNewFormatBlock(block);
 
     // Test simple header round-trip with only coinbase
     {

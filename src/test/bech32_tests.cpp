@@ -48,7 +48,11 @@ BOOST_AUTO_TEST_CASE(bip173_testvectors_invalid)
         " 1nwldj5",
         "\x7f""1axkwrx",
         "\x80""1eym55h",
-        "an84characterslonghumanreadablepartthatcontainsthenumber1andtheexcludedcharactersbio1569pvx",
+        // NOTE: BIP173's "overall max length exceeded" vector (the 90-character
+        // "an84characters...1569pvx" string) is intentionally NOT listed here. Veil raised the
+        // Bech32 length limit from 90 to 122 to carry its longer stealth-address encodings
+        // (src/bech32.cpp), so that string is a valid length for Veil and decodes successfully.
+        // Veil's own length limit is checked by the too_long_is_rejected case below.
         "pzry9x0s0muk",
         "1pzry9x0s0muk",
         "x1b4n0q5v",
@@ -64,6 +68,26 @@ BOOST_AUTO_TEST_CASE(bip173_testvectors_invalid)
         auto ret = bech32::Decode(str);
         BOOST_CHECK(ret.first.empty());
     }
+}
+
+// Veil raised the Bech32 length limit from BIP173's 90 to 122 (src/bech32.cpp) so it can encode
+// its longer stealth addresses. Check that boundary explicitly: the 90-character BIP173
+// "too long for Bitcoin" vector is a valid length for Veil and decodes, while a string past
+// Veil's own 122-character limit is still rejected before any checksum work.
+BOOST_AUTO_TEST_CASE(veil_length_limit)
+{
+    // BIP173's "overall max length exceeded" vector (91 chars): too long under BIP173's 90-char
+    // cap, but within Veil's 122-char limit -> decodes (non-empty HRP).
+    const std::string overBitcoinLimit = "an84characterslonghumanreadablepartthatcontainsthenumber1andtheexcludedcharactersbio1569pvx";
+    BOOST_CHECK(overBitcoinLimit.size() > 90 && overBitcoinLimit.size() <= 122);
+    BOOST_CHECK(!bech32::Decode(overBitcoinLimit).first.empty());
+
+    // 123 chars: past Veil's 122-character limit -> rejected regardless of contents.
+    std::string tooLong(61, 'a');
+    tooLong += '1';
+    tooLong += std::string(61, 'q'); // total 123, contains a separator
+    BOOST_CHECK_EQUAL(tooLong.size(), 123u);
+    BOOST_CHECK(bech32::Decode(tooLong).first.empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
