@@ -41,8 +41,9 @@
 //#include "int-util.h"
 //#include "warnings.h"
 
-extern int swap32be();
-extern int swap64be();
+/* Full prototypes: C23 reads an empty () as "takes no arguments". */
+extern uint32_t swap32be(uint32_t value);
+extern uint64_t swap64be(uint64_t value);
 
 static inline void *padd(void *p, size_t i) {
   return (char *) p + i;

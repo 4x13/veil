@@ -500,6 +500,8 @@ case $host in
   *darwin*)
      TARGET_OS=darwin
      case $host in
+       dnl Apple Silicon needs RandomX's ARM64 JIT, as on aarch64 Linux.
+       aarch64-*|arm64-*) ARM_64=yes ;;
        x86_64-*) X86_64=yes ;;
      esac
      LEVELDB_TARGET_FLAGS="-DOS_MACOSX"
@@ -920,7 +922,23 @@ AX_BOOST_BASE([MINIMUM_REQUIRED_BOOST])
 if test x$want_boost = xno; then
     AC_MSG_ERROR([[only libbitcoinconsensus can be built without boost]])
 fi
-AX_BOOST_SYSTEM
+dnl Boost.System is header-only since 1.69, and Boost 1.89+ no longer ships
+dnl libboost_system at all, so only look for the library on older Boost.
+TEMP_CPPFLAGS="$CPPFLAGS"
+CPPFLAGS="$BOOST_CPPFLAGS $CPPFLAGS"
+AC_MSG_CHECKING([whether Boost.System is header-only])
+AC_PREPROC_IFELSE([AC_LANG_PROGRAM([[
+    @%:@include <boost/version.hpp>
+  ]], [[
+    #if BOOST_VERSION < 106900
+    #  error Boost.System needs its library
+    #endif
+  ]])],
+  [AC_MSG_RESULT(yes)
+   BOOST_SYSTEM_LIB=""],
+  [AC_MSG_RESULT(no)
+   AX_BOOST_SYSTEM])
+CPPFLAGS="$TEMP_CPPFLAGS"
 AX_BOOST_FILESYSTEM
 AX_BOOST_THREAD
 AX_BOOST_CHRONO
@@ -1075,7 +1093,10 @@ if test "x$use_zmq" = xyes; then
       ZMQ_CFLAGS="$ZMQ_CFLAGS -DZMQ_STATIC"
     ;;
   esac
-  BITCOIN_QT_CHECK(AC_CHECK_LIB([protobuf] ,[main],[PROTOBUF_LIBS=-lprotobuf], BITCOIN_QT_FAIL(libprotobuf not found)))
+  dnl Keep the pkg-config result when there is one: protobuf 22+ also needs its abseil libraries.
+  if test "x$PROTOBUF_LIBS" = "x"; then
+    BITCOIN_QT_CHECK(AC_CHECK_LIB([protobuf] ,[main],[PROTOBUF_LIBS=-lprotobuf], BITCOIN_QT_FAIL(libprotobuf not found)))
+  fi
 fi
 
 save_CXXFLAGS="${CXXFLAGS}"

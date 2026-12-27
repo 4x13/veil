@@ -47,8 +47,9 @@
 #define THREADV __thread
 #endif
 
-extern void mdebug();
-extern void mwarning();
+/* Full prototypes: C23 reads an empty () as "takes no arguments". */
+extern void mdebug(const char *category, const char *message);
+extern void mwarning(const char *category, const char *message);
 
 typedef struct rx_state {
     CTHR_MUTEX_TYPE rs_mutex;
