@@ -118,11 +118,13 @@ namespace randomx {
 	#define RANDOMX_HAVE_COMPILER 1
 	class JitCompilerX86;
 	using JitCompiler = JitCompilerX86;
-#elif defined(__aarch64__)
+#elif defined(__aarch64__) && !defined(__APPLE__)
 	#define RANDOMX_HAVE_COMPILER 1
 	class JitCompilerA64;
 	using JitCompiler = JitCompilerA64;
 #else
+	/* No JIT: the interpreter is used. This includes Apple Silicon, where the A64 JIT
+	   produces hashes that differ from the interpreter (and can't map W+X pages). */
 	#define RANDOMX_HAVE_COMPILER 0
 	class JitCompilerFallback;
 	using JitCompiler = JitCompilerFallback;

@@ -64,6 +64,9 @@ extern "C" {
 
 	randomx_cache *randomx_alloc_cache(randomx_flags flags) {
 		randomx_cache *cache = nullptr;
+#if !RANDOMX_HAVE_COMPILER
+		flags = (randomx_flags)(flags & ~RANDOMX_FLAG_JIT);
+#endif
 		auto impl = randomx::selectArgonImpl(flags);
 		if (impl == nullptr) {
 			return cache;
@@ -345,6 +348,11 @@ extern "C" {
 		assert(dataset != nullptr || !(flags & RANDOMX_FLAG_FULL_MEM));
 
 		randomx_vm *vm = nullptr;
+
+#if !RANDOMX_HAVE_COMPILER
+		/* Callers that build their own flags may ask for a JIT this platform doesn't have. */
+		flags = (randomx_flags)(flags & ~RANDOMX_FLAG_JIT);
+#endif
 
 		try {
 			switch ((int)(flags & (RANDOMX_FLAG_FULL_MEM | RANDOMX_FLAG_JIT | RANDOMX_FLAG_HARD_AES | RANDOMX_FLAG_LARGE_PAGES))) {
